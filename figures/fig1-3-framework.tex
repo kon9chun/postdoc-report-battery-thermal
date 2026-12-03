@@ -1,0 +1,65 @@
+\documentclass[12pt,border=2pt]{standalone}
+\usepackage[fontset=windows]{ctex}
+\setmainfont{Times New Roman}
+\usepackage{unicode-math}
+\setmathfont{XITS Math}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+% 与 thuthesis 正文一致的字号
+\renewcommand{\small}{\fontsize{10.5pt}{12.6pt}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{9pt}{10.8pt}\selectfont}
+\begin{document}
+\begin{tikzpicture}[
+      font=\footnotesize,
+      wide/.style = {draw=black!45, rounded corners=2pt, fill=black!5,
+                     minimum width=140mm, minimum height=8mm, align=center},
+      head/.style = {draw=black!50, thick, rounded corners=2pt,
+                     minimum width=45mm, minimum height=8mm, align=center},
+      body/.style = {draw=black!35, rounded corners=2pt, fill=white,
+                     minimum width=45mm, minimum height=23mm, align=left,
+                     inner sep=2.5mm},
+      band/.style = {draw=black!60, thick, rounded corners=2pt, fill=black!8,
+                     minimum width=140mm, minimum height=11mm, align=center},
+      arr/.style  = {-{Stealth}, thick, black!60},
+    ]
+    \node[wide] (prob) at (0, 0)
+      {问题：单一手段难以兼顾空间分辨率、估算精度与在线计算速度};
+
+    \node[head, fill=blue!10, draw=blue!45!black]   (h2) at (-48mm, -11mm) {第二章\quad 超快预测};
+    \node[head, fill=orange!12, draw=orange!65!black] (h3) at (0, -11mm)   {第三章\quad 稀疏重构};
+    \node[head, fill=green!9, draw=green!40!black]  (h4) at (48mm, -11mm)  {第四章\quad 分解--叠加预测};
+
+    \node[body] (b2) at (-48mm, -29.5mm)
+      {\begin{tabular}{@{}l@{\hspace{2mm}}l@{}}
+         场景： & 全场样本已知 \\
+         解耦： & 分布 $\leftrightarrow$ 区间 \\
+         方法： & Unet + MLP \\
+         结果： & $5.16\times10^{-4}$ K \\
+       \end{tabular}};
+    \node[body] (b3) at (0, -29.5mm)
+      {\begin{tabular}{@{}l@{\hspace{2mm}}l@{}}
+         场景： & 9 个稀疏测点 \\
+         解耦： & 均值 $\leftrightarrow$ 场形 \\
+         方法： & 均值锚定 + POD \\
+         结果： & 0.0192 K \\
+       \end{tabular}};
+    \node[body] (b4) at (48mm, -29.5mm)
+      {\begin{tabular}{@{}l@{\hspace{2mm}}l@{}}
+         场景： & 参数扫描 \\
+         解耦： & 算子 $\leftrightarrow$ 载荷 \\
+         方法： & 子场分解 + 叠加 \\
+         结果： & 1.43 mK \\
+       \end{tabular}};
+
+    \node[band] (aim) at (0, -49mm)
+      {三个环节互补：超快预测、稀疏重构与分解--叠加预测\\[1pt]
+       共同降低温度场获取成本，支撑实时感知与快速热设计};
+
+    \draw[arr] (h2.north |- prob.south) -- (h2.north);
+    \draw[arr] (h3.north |- prob.south) -- (h3.north);
+    \draw[arr] (h4.north |- prob.south) -- (h4.north);
+    \draw[arr] (b2.south) -- (b2.south |- aim.north);
+    \draw[arr] (b3.south) -- (b3.south |- aim.north);
+    \draw[arr] (b4.south) -- (b4.south |- aim.north);
+  \end{tikzpicture}
+\end{document}

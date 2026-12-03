@@ -1,0 +1,57 @@
+\documentclass[12pt,border=2pt]{standalone}
+\usepackage[fontset=windows]{ctex}
+\setmainfont{Times New Roman}
+\usepackage{unicode-math}
+\setmathfont{XITS Math}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+% 与 thuthesis 正文一致的字号
+\renewcommand{\small}{\fontsize{10.5pt}{12.6pt}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{9pt}{10.8pt}\selectfont}
+\begin{document}
+\begin{tikzpicture}[
+      font=\small,
+      root/.style  = {draw=black!70, thick, rounded corners=2pt, fill=black!5,
+                      minimum width=50mm, minimum height=8mm, align=center},
+      cond/.style  = {draw, thick, rounded corners=2pt, minimum width=44mm,
+                      minimum height=8mm, align=center},
+      hot/.style   = {cond, fill=red!10,   draw=red!55!black},
+      cold/.style  = {cond, fill=blue!8,   draw=blue!45!black},
+      unif/.style  = {cond, fill=yellow!18, draw=orange!70!black},
+      mech/.style  = {draw=black!45, rounded corners=2pt, fill=white,
+                      minimum width=44mm, minimum height=10mm, align=center},
+      eff/.style   = {draw=black!60, thick, rounded corners=2pt, fill=black!5,
+                      minimum width=44mm, minimum height=10mm, align=center},
+      band/.style  = {draw=black!70, thick, rounded corners=2pt, fill=black!9,
+                      minimum width=138mm, minimum height=9mm, align=center},
+      arr/.style   = {-{Stealth}, thick, black!60},
+    ]
+    \node[root] (root) {电池温度异常};
+    \node[hot]  (h1) [below=7mm of root, xshift=-47mm] {高温环境};
+    \node[cold] (c1) [below=7mm of root]               {低温环境};
+    \node[unif] (u1) [below=7mm of root, xshift=47mm]  {温升不均};
+    \draw[thick, black!60] (root.south) -- ++(0,-4mm) coordinate (bus);
+    \draw[thick, black!60] (bus) -- ++(-47mm,0) coordinate (busL);
+    \draw[thick, black!60] (bus) -- ++(47mm,0) coordinate (busR);
+    \draw[arr] (busL) -- (h1.north);
+    \draw[arr] (bus) -- (c1.north);
+    \draw[arr] (busR) -- (u1.north);
+
+    \node[mech] (h2) [below=4mm of h1] {界面膜生长与\\副反应加速};
+    \node[mech] (c2) [below=4mm of c1] {电解液电导率下降，\\电荷转移阻抗上升};
+    \node[mech] (u2) [below=4mm of u1] {各区域电位、阻抗\\与老化速率不同};
+
+    \node[eff] (h3) [below=4mm of h2] {寿命缩短，局部过热\\可触发连锁放热};
+    \node[eff] (c3) [below=4mm of c2] {容量与功率衰减，\\析锂刺穿隔膜};
+    \node[eff] (u3) [below=4mm of u2] {损伤集中于热点，\\电池组一致性恶化};
+    \draw[arr] (h1) -- (h2); \draw[arr] (h2) -- (h3);
+    \draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (c3);
+    \draw[arr] (u1) -- (u2); \draw[arr] (u2) -- (u3);
+
+    \node[band] (band) [below=7mm of c3]
+      {对单体与电池组：可用容量与功率下降、循环寿命缩短、热失控风险上升};
+    \draw[arr] (h3.south) -- (h3.south |- band.north);
+    \draw[arr] (c3.south) -- (c3.south |- band.north);
+    \draw[arr] (u3.south) -- (u3.south |- band.north);
+  \end{tikzpicture}
+\end{document}

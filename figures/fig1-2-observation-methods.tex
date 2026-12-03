@@ -1,0 +1,51 @@
+\documentclass[12pt,border=2pt]{standalone}
+\usepackage[fontset=windows]{ctex}
+\setmainfont{Times New Roman}
+\usepackage{unicode-math}
+\setmathfont{XITS Math}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+% 与 thuthesis 正文一致的字号
+\renewcommand{\small}{\fontsize{10.5pt}{12.6pt}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{9pt}{10.8pt}\selectfont}
+\begin{document}
+\begin{tikzpicture}[
+      font=\small,
+      cat/.style  = {draw=black!25, fill=black!8, rounded corners=2pt,
+                     minimum height=8mm, align=center},
+      box/.style  = {draw=black!40, rounded corners=2pt, fill=blue!4,
+                     align=left, inner sep=3mm, minimum height=31mm},
+      core/.style = {draw=red!55!black, thick, rounded corners=2pt, fill=red!5,
+                     align=center, minimum width=132mm, minimum height=12mm},
+      arr/.style  = {-{Stealth}, thick, black!60},
+    ]
+    \node[cat, minimum width=44mm] (c1) at (-50mm, 0) {直接测量法};
+    \node[cat, minimum width=96mm] (c2) at (24mm, 0) {间接估计法};
+
+    \node[box, minimum width=44mm, text width=38mm] (b1) at (-50mm, -22mm)
+      {\textbf{植入传感器测定}\\[2pt]
+       \textbullet\hspace{1.2mm}测点稀疏\\
+       \textbullet\hspace{1.2mm}成本高昂\\
+       \textbullet\hspace{1.2mm}破坏电池结构};
+
+    \node[box, minimum width=47mm, text width=41mm] (b2) at (-0.5mm, -22mm)
+      {\textbf{简化电化学—热模型}\\[2pt]
+       \textbullet\hspace{1.2mm}仅估算平均温度\\
+       \textbullet\hspace{1.2mm}难反映温度梯度\\
+       \textbullet\hspace{1.2mm}遗漏局部热点};
+
+    \node[box, minimum width=47mm, text width=41mm] (b3) at (48.5mm, -22mm)
+      {\textbf{多物理场精细模型}\\[2pt]
+       \textbullet\hspace{1.2mm}计算复杂度极高\\
+       \textbullet\hspace{1.2mm}参数依赖性强\\
+       \textbullet\hspace{1.2mm}难以实时在线预测};
+
+    \node[core] (core) at (0, -49mm)
+      {\textbf{核心矛盾：准确性与实时性难以兼顾}\\[2pt]
+       亟需突破：高精度 + 快速在线预测};
+
+    \draw[arr] (b1.south) -- (b1.south |- core.north);
+    \draw[arr] (b2.south) -- (b2.south |- core.north);
+    \draw[arr] (b3.south) -- (b3.south |- core.north);
+  \end{tikzpicture}
+\end{document}

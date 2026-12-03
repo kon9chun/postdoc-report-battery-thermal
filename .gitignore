@@ -1,0 +1,24 @@
+# LaTeX 中间文件
+*.aux
+*.log
+*.lof
+*.lot
+*.toc
+*.out
+*.blg
+*.bbl
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# 修改前备份
+*.bak
+*.bak-*
+
+# 未在正文中引用的图片
+Kon9Lab公众号.png
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
