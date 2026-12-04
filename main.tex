@@ -7,6 +7,7 @@
 \let\cleardoublepage\clearpage  % 单面打印：不强制每章从右页起，避免空白页
 \usepackage{tabularx}
 \usepackage{multirow}
+\usepackage[hidelinks]{hyperref}  % 使 \url 可点击；hidelinks 关闭边框与自动着色，颜色由正文控制
 \graphicspath{{figures/}}
 \renewcommand{\tabularxcolumn}[1]{m{#1}}  % X 列垂直居中
 \renewcommand{\contentsname}{目录}  % 模板 postdoc 分支默认为“目\qquad 次”
