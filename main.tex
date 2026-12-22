@@ -66,7 +66,6 @@ The three studies serve on-line prediction in operation, sparse measurement on b
 \end{abstract*}
 
 % ---------- 目次页、插图和附表清单 ----------
-\addtocontents{toc}{\protect\small}% 目录条目用小一号字，避免末页只剩两三行
 \tableofcontents
 % 插图、附表清单：正文已有插图，自动生成。
 \listoffiguresandtables
@@ -654,19 +653,23 @@ a_k=s_R^{-1}\left\langle U_k,\;T(\xi)-b-\mu_R(\xi)\right\rangle
 0.05 K 噪声下全场 RMSE 为 0.0192 K，比参数量相当的 CNN 低 1.1\%，比 MLP、DeepONet、FNO 低 7.3\%--12.9\%。噪声从零加到 0.05 K，它的误差增至 3.8 倍，MLP 与 DeepONet 为 4.5 与 4.7。成本上，每轮训练 0.69 s（CNN 5.43 s），单样本推理 1.72 $\mu$s（CNN 40.1 $\mu$s），乘加运算少约 31 倍。限制来自固定基。16 阶以上的细节会被平滑掉，27 个工况之外没有验证。噪声水平或测点布置若明显改变，基与锚点统计量需按新条件重建，部署前须确认。车载监测里，少量预埋传感器要在不调用仿真时还原全场。设计研究里，几何或载荷谱变了，几分钟可重训。
 
 \chapter{稳态温度场的分解--叠加预测}
-\enlargethispage{2\baselineskip}
 参数化热设计中，几何尺寸、导热系数或对流换热系数每变化一次，有限元方法都要重新划分网格、重新组装并求解一次矩阵方程，先前算得的结果无法复用，参数扫描与实时控制因此受制于重复计算。集总参数与降阶模型把空间问题压缩为节点网络或低维投影，计算快，但以低维近似替代温度场，给不出均温性、局部热点与应力集中所需的空间细节。以神经网络直接学习参数到场映射的做法绕开了逐次求解，却要求训练集密集覆盖参数空间，样本量随参数维数指数增长。更关键的是，它把导热方程自身的线性结构当作黑箱，分不清哪些影响可以解析叠加、哪些必须学习。本章提出叠加信息神经网络 SINN，把控制参数分为改变算子本身的算子参数与线性进入方程的载荷参数，场分解为一个源驱动基子场与各可控边界的响应子场，网络只学算子参数到子场的映射，任意载荷组合由解析叠加给出，无需逐状态推理。载荷通道数为 $K$、每通道 $n$ 个档位时，端到端映射需要覆盖 $n^K-1$ 种非平凡组合，而分解只需每个算子配置下的 $K$ 个子场，载荷侧的监督量随 $K$ 线性增长。在覆盖 9 种边界组合、52 个矩形、30\,368 个算子配置、共 91\,104 个子场样本的二维稳态导热数据集上，全场 RMSE 为 1.43 mK。图形处理器（GPU，Graphics Processing Unit）单样本推理 5.55 ms，较 COMSOL 有限元（FEM，Finite Element Method）快 382 倍，批量 256 时每样本 2.75 ms，快 770 倍。三个数据集覆盖 7 种载荷状态，训练中未出现的 4 种以 0.9--1.4 mK 重构，而端到端映射在同样 81\,984 个标签上只能覆盖其中 3 种，对其余状态的误差高出近三个数量级。仿真脚本与数据见 {\small\urlstyle{same}\textcolor{blue}{\url{https://github.com/kon9chun/paper8-SINN}}}。
 
 \section{稳态导热的算子结构与叠加性}
 \subsection{问题表述与复合算子}
-考虑二维有界区域 $\Omega\subset\mathbb{R}^2$，边界为 $\partial\Omega$。参数化设计关心的是热过程稳定后的状态，令式~\eqref{eq:energy} 中的时间导数为零，得到稳态控制方程
+考虑二维有界区域 $\Omega\subset\mathbb{R}^2$，边界为 $\partial\Omega$。参数化设计关心的是热过程稳定后的状态，令式~\eqref{eq:energy} 中的时间导数为零，得到稳态导热问题
 \begin{equation}
-\nabla\cdot\left(k\nabla T\right)+q=0\quad\text{in }\Omega
+\begin{cases}
+\nabla\cdot\left(k\nabla T\right)+q=0, & \text{in }\Omega,\\[2pt]
+k\dfrac{\partial T}{\partial n}+h\left(T-T_\infty\right)=0, & \text{on }\partial\Omega,
+\end{cases}
 \label{eq:ch4-gov}
 \end{equation}
-对流边界与 2.1.2 节的式~\eqref{eq:convection} 相同，本章不再列出。其中 $T$ 为温度，$k$ 为导热系数，$q$ 为体热源密度，$h$ 为对流换热系数，$T_\infty$ 为环境参考温度。Dirichlet 与 Neumann 条件都是 Robin 条件的极限情形。
+其中 $T$ 为温度，$k$ 为导热系数，$q$ 为体热源密度，$h$ 为对流换热系数，$T_\infty$ 为环境参考温度，$\partial T/\partial n$ 为沿外法向的温度梯度。式~\eqref{eq:ch4-gov} 的边界条件按 Robin（第三类）形式统一写出；边界 1、2 逐边选择 D/N/R，边界 3、4 固定为 $T=293.15$~K。在数学上，Dirichlet 与 Neumann 条件都是 Robin 条件在参数极限下的特例。
 
-定义域算子 $L[T]\equiv-\nabla\cdot(k\nabla T)$ 与边界算子 $B[T]\equiv-k\partial T/\partial n+hT$，则式~\eqref{eq:ch4-gov} 与上述对流边界合写为复合算子方程
+记边界热流参数 $g\equiv hT_\infty$。若固定 $T_\infty=T_b$ 而令 $h\to\infty$，将边界条件除以 $h$ 得 $(k/h)\,\partial T/\partial n+T-T_b=0$，极限为 $T=T_b$，即给定边界温度的 Dirichlet 条件；以特征长度 $L$ 定义的 Biot 数 $Bi=hL/k\to\infty$。若令 $h\to0$ 而保持 $g=hT_\infty$ 为有限常数，边界条件化为 $k\,\partial T/\partial n=g$，即给定法向热流的 Neumann 条件（$g=0$ 时为绝热条件 $\partial T/\partial n=0$），对应 $Bi\to0$ 且 $g$ 固定。需要注意的是，若 $h\to0$ 时 $T_\infty$ 固定不变，则 $g\to0$，只能得到齐次 Neumann 条件；要得到非零热流的 Neumann 条件，$T_\infty$ 须随 $1/h$ 发散，使乘积 $hT_\infty$ 保持有限。可见 D、N、R 并非彼此独立的三类条件，而是同一 Robin 形式在不同参数区间的表现。
+
+取域算子 $L[T]\equiv-\nabla\cdot(k\nabla T)$ 与边界算子 $B[T]\equiv k\partial T/\partial n+hT$，则式~\eqref{eq:ch4-gov} 可合写为复合算子方程
 \begin{equation}
 A[T]=S,\qquad S=\left(q,\;hT_\infty\right),\qquad A=(L,B)
 \label{eq:ch4-op}
@@ -685,12 +688,52 @@ T\left[q_1+q_2\right]=T\left[q_1\right]+T\left[q_2\right]-T\left[0\right]
 T\left[\lambda T_{\infty,1}+(1-\lambda)T_{\infty,2}\right]=\lambda T\left[T_{\infty,1}\right]+(1-\lambda)T\left[T_{\infty,2}\right]
 \label{eq:ch4-amb}
 \end{equation}
-Dirichlet 与 Neumann 数据作为 Robin 数据的极限情形，按同样方式叠加。任意载荷变化因此都可由少数基解解析组合得到，不必逐状态求解。
+Dirichlet 与 Neumann 数据作为 Robin 数据在上述两种极限下的特例，按同样方式叠加。任意载荷变化因此都可由少数基解解析组合得到，不必逐状态求解。
 
-\subsection{算子参数的非线性与导热系数的可消去性}
-改变算子参数则破坏 $A$ 的线性不变性。对流换热系数 $h$ 把边界算子由 $B_1[T]=-k\partial T/\partial n+h_1T$ 换成 $h_2$ 对应的形式，场对 $h$ 不是仿射的，边界热阻以 $1/h$ 的形式进入响应。导热系数 $k$ 进入域算子，等于改写控制方程。几何尺寸改变解域本身，已有解的线性组合失去物理意义。
+\subsection{叠加的适用条件与导热系数的可消去性}
+性质 4.1 的叠加要求算子 $A=(L,B)$ 保持不变。判断一个参数能不能叠加，只看改变它时是否改变了作用在未知量 $T$ 上的算子：若参数进入 $L$ 或 $B$，改变它就等于改写算子，原有的基解不再满足新的边值问题，不同取值下的解不能线性组合，只能重新求解；若参数只出现在右端项 $S=(q,hT_\infty)$ 中而不改变 $A$，则算子固定，各载荷通道的解可以叠加。按此判据，参数分为算子参数与载荷参数两类，见表~\ref{tab:ch4-superposition}。
 
-导热系数有一个例外。在某些边界条件下它可以被解析地消去。当四条边都施加 Dirichlet 条件且无体热源时，$\nabla\cdot(k\nabla T)=0$ 且边界温度给定，问题化为 $\nabla^2T=0$，解中不含 $k$。有热源而 Dirichlet 数据齐次时，温升满足 $\nabla\cdot(k\nabla\Delta T)=-q$、$\Delta T=0$，$k$ 只以 $1/k$ 的幅值因子出现。两种情形下 $k$ 都不携带形状信息，可固定为基准值，或直接从输入向量中删去。Neumann 与 Robin 边界则不同。给定法向通量时施加的梯度为 $q_0/k$，Robin 条件下边界算子含 $h/k$，$k$ 不会消去，归一化后的场还依赖无量纲数 $hW/k$ 与 $hH/k$。因此 $k$ 只在纯 Dirichlet 问题中可解析消去，在 Neumann 与 Robin 问题中是算子参数，需要扫描。4.2 节据此只在 b1b1 组合中固定 $c$，其余八种组合均扫描。
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \caption{叠加性的判据：算子参数与载荷参数}
+  \label{tab:ch4-superposition}
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \textbf{算子参数：变则重解，不可叠加}\\[2pt]
+    \begin{tabular}{@{}lcc@{}}
+      \toprule
+      参数 & 符号 & 进入位置 \\
+      \midrule
+      几何尺寸 & $W$、$H$ & 解域 $\Omega$ \\
+      导热系数 & $k$ & 域算子 $L$ \\
+      对流换热系数 & $h$ & 边界算子 $B$ \\
+      边界类型 & D / N / R & 边界算子形式 \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \textbf{载荷参数：算子固定后线性叠加}\\[2pt]
+    \begin{tabular}{@{}lcc@{}}
+      \toprule
+      参数 & 符号 & 叠加方式 \\
+      \midrule
+      体热源密度 & $q$ & 仿射线性 \\
+      环境参考温度 & $T_\infty$ & 线性 \\
+      边界温度 & $T_0$ & 同式叠加 \\
+      边界热流 & $q_0$ & 同式叠加 \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+算子参数包括几何尺寸、导热系数、对流换热系数与边界类型。几何尺寸 $W$、$H$ 改变解域 $\Omega$，已求得的解定义在旧区域上，线性组合没有意义。导热系数 $k$ 进入域算子 $L=-\nabla\cdot(k\nabla T)$，改变 $k$ 等于改写控制方程的系数。对流换热系数 $h$ 在边界算子 $B[T]=k\partial T/\partial n+hT$ 中乘在未知量 $T$ 上，把 $h_1$ 换成 $h_2$ 就把 $B_1[T]=k\partial T/\partial n+h_1T$ 换成另一个算子，边界热阻以 $1/h$ 的形式进入响应，场对 $h$ 不是仿射的，不同 $h$ 下的解不能相加。需要区分 $h$ 的两处出现：$hT$ 乘在 $T$ 上，属于边界算子；$hT_\infty$ 与 $T$ 无关，属于右端载荷。但只要改变 $h$，$B$ 必然改变，故 $h$ 整体归为算子参数；只有固定 $h$ 时，改变 $T_\infty$ 才是纯载荷变化。边界类型 D/N/R 改变边界算子的形式，给定温度、给定热流与对流换热之间互换的是算子本身，不同边界类型下的解同样不能线性组合。
+
+载荷参数包括体热源密度 $q$、环境参考温度 $T_\infty$ 以及作为 Robin 极限的边界温度 $T_0$、边界热流 $q_0$。$q$ 作为域内源项进入算子方程 $L[T]=q$ 的右端（式~\eqref{eq:ch4-op}），它不乘在未知量 $T$ 上，故不改变域内算子 $L$；$T_\infty$ 只通过 $hT_\infty$ 进入边界条件的右端，二者都不改变作用在 $T$ 上的算子。于是固定 $k$、$h$、几何与边界类型后，$q$ 满足仿射叠加式~\eqref{eq:ch4-src}，$T_\infty$ 满足线性叠加式~\eqref{eq:ch4-amb}，$T_0$ 与 $q_0$ 作为 Robin 数据的极限按同样的方式叠加。这解释了 4.2 节的子场构造：源项 $q$ 与两条边界上的载荷各自驱动一个子场，三个子场在同一算子下求解，任意载荷组合由式~\eqref{eq:ch4-decomp} 解析相加，无需逐状态求解。
+
+导热系数有一个例外，它不是叠加，而是可解析消去。当四条边都施加 Dirichlet 条件且无体热源时，$\nabla\cdot(k\nabla T)=0$ 且边界温度给定，问题化为 $\nabla^2T=0$，解中不含 $k$。有热源而 Dirichlet 数据齐次时，温升满足 $\nabla\cdot(k\nabla\Delta T)=-q$、$\Delta T=0$，$k$ 只以 $1/k$ 的幅值因子出现。两种情形下 $k$ 都不携带形状信息，可固定为基准值，或直接从输入向量中删去。Neumann 与 Robin 边界则不同。给定法向通量时施加的梯度为 $q_0/k$，Robin 条件下边界算子含 $h/k$，$k$ 不会消去，归一化后的场还依赖无量纲数 $hW/k$ 与 $hH/k$。因此 $k$ 只在纯 Dirichlet 问题中可解析消去，在 Neumann 与 Robin 问题中是算子参数，需要扫描。4.2 节据此只在 b1b1 组合中固定 $c$，其余八种组合均扫描。这个例外不改变 $k$ 的归类：不同 $k$ 下的解仍不能线性叠加，只是在纯 Dirichlet 条件下问题与 $k$ 无关或只差一个幅值因子，因而无需为每个 $k$ 重新求解。
 
 \subsection{几何与参数扫描范围}
 \begin{table}[htbp]
@@ -747,7 +790,7 @@ T=T_{source}+\Delta T_{reb1}+\Delta T_{reb2}
 
 无热源数据集扫描 9 种边界组合 $\times$ 2 个加热方向，其中 reb1 方向边界 1 活跃、边界 2 齐次，reb2 方向相反。每个方向 30\,368 个样本，两个数据集合计 60\,736 个。
 
-含热源数据集取总功率 $Q=10$ W，体热源密度随矩形面积换算，使总功率对每个几何保持不变。其他功率下的场由式~\eqref{eq:ch4-src} 线性缩放得到。边界 1、2 取齐次条件，其类型遍历 D/N/R，边界 3、4 固定为 293.15~K。扫描参数随边界类型而定。b1b1 组合只扫描 $W$ 与 $H$，覆盖 52 个几何，此时方程化为 $\nabla^2T=-q/k$、$q=Q/(WH)$，源密度按面积换算以保持总功率。不含 Robin 边的三种组合（b1b2、b2b1、b2b2）另扫描 $c$，各 $52\times11=572$ 个。含一条 Robin 边的五种组合（b1b3、b2b3、b3b1、b3b2、b3b3）另扫描 $h$，各 $52\times11\times10=5720$ 个。数据集共 $52+3\times572+5\times5720=30\,368$ 个样本，规模与 BoundaryNet 单个方向相同。b1b1 中 $c$ 固定为基准值，理由见 4.1 节。四边同为参照温度时，温升满足 $\nabla\cdot(k\nabla\Delta T)=-q$、$\Delta T=0$，$k$ 只以 $1/k$ 的幅值因子出现。这是 Dirichlet 问题独有的性质，含 Neumann 或 Robin 边的八种组合中 $k$ 不会消去，$c$ 必须扫描。
+含热源数据集取总功率 $Q=10$ W，体热源密度按矩形面积与单位厚度换算，使总功率对每个几何保持不变。其他功率下的场由式~\eqref{eq:ch4-src} 线性缩放得到。边界 1、2 取齐次条件，其类型遍历 D/N/R，边界 3、4 固定为 293.15~K。扫描参数随边界类型而定。b1b1 组合只扫描 $W$ 与 $H$，覆盖 52 个几何，此时方程化为 $\nabla^2T=-q/k$、$q=Q/(WH\times1\,\mathrm{m})$，其中 $1\,\mathrm{m}$ 为面外厚度，源密度按体积换算以保持总功率。不含 Robin 边的三种组合（b1b2、b2b1、b2b2）另扫描 $c$，各 $52\times11=572$ 个。含一条 Robin 边的五种组合（b1b3、b2b3、b3b1、b3b2、b3b3）另扫描 $h$，各 $52\times11\times10=5720$ 个。数据集共 $52+3\times572+5\times5720=30\,368$ 个样本，规模与 BoundaryNet 单个方向相同。b1b1 中 $c$ 固定为基准值，理由见 4.1 节。四边同为参照温度时，温升满足 $\nabla\cdot(k\nabla\Delta T)=-q$、$\Delta T=0$，$k$ 只以 $1/k$ 的幅值因子出现。这是 Dirichlet 问题独有的性质，含 Neumann 或 Robin 边的八种组合中 $k$ 不会消去，$c$ 必须扫描。
 
 \subsection{数据后处理与样本划分}
 COMSOL 输出散点节点温度，用三次样条重采样到 $100\times100$ 均匀网格，边界外推产生的 NaN 用最近邻补齐。每个数据集按组合分层，以 90\%/10\% 划分为训练集与验证集，两个 BoundaryNet 数据集按方向与组合联合划分。SourceNet 得 27\,328 个训练、3040 个验证样本，BoundaryNet 得 54\,662 与 6074 个，训练标签合计 81\,990 个。其中 6 个与已有的均匀场重复，去重后为 81\,984 个。
@@ -837,19 +880,19 @@ L=\frac{1}{N}\sum_{i=1}^{N}\left(\hat{y}_i-y_i\right)^2
     子网络 / 架构 & 参数量 / M & RMSE & $e_{99.9}$ & $\max\|\mathrm{err}\|$ \\
     \midrule
     SourceNet：FNO-5P & 26.2 & 0.220 & 1.39 & 12.45 \\
-    SourceNet：POD，24 模态 & 0.31 & 0.411 & 3.18 & 15.16 \\
+    SourceNet：POD，24 模态 & 0.075 & 0.411 & 3.18 & 15.16 \\
     SourceNet：卷积解码器 & 26.2 & 0.744 & 5.02 & 42.65 \\
     SourceNet：DeepONet & 26.3 & 2.840 & 17.70 & 136.52 \\
     \midrule
     BoundaryNet：FNO-5P & 26.2 & 0.999 & 6.38 & 235.30 \\
-    BoundaryNet：POD，24 模态 & 0.31 & 1.506 & 12.43 & 239.90 \\
+    BoundaryNet：POD，24 模态 & 0.075 & 1.506 & 12.43 & 239.90 \\
     BoundaryNet：卷积解码器 & 26.2 & 2.129 & 16.77 & 260.64 \\
     BoundaryNet：DeepONet & 26.3 & 22.371 & 201.37 & 1921.42 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-差距在两个子问题上并不均匀，原因在目标的谱。源场光滑且低秩。24 个 POD 模态已解释其 99.99\% 的能量，基向量含 0.24 M 个元素、回归器仅 0.07 M 参数，即可达到 0.411 mK，误差约为 FNO-5P 的 1.9 倍，网络参数量约为其 $1/85$。边界子场不是低秩的。它带有一层壁面边界层，法向梯度在几个节点内变化，同一基需要更多模态才能跟上，POD 因此在 BoundaryNet 上落到 1.506 mK，而 FNO-5P 保持 0.999 mK。DeepONet 在两个子问题上都最弱（2.840 与 22.371 mK），因为它的分支与主干都是全连接，除主干坐标外没有空间归纳偏置，壁面层只能由全局基表示。卷积解码器介于两者之间（0.744 与 2.129 mK），因为卷积核是局部的，两侧壁面之间的耦合要逐层建立，而不是一步到位。谱路径承担两者的光滑部分，由位置特征供给的逐点路径承担截断谱与局部核都无法表示的部分。
+差距在两个子问题上并不均匀，原因在目标的谱。源场光滑且低秩。24 个 POD 模态已解释其 99.99\% 的能量，基向量含 0.24 M 个元素、回归器仅 0.07 M 参数，即可达到 0.411 mK，误差约为 FNO-5P 的 1.9 倍，网络参数量约为其 $1/350$。边界子场不是低秩的。它带有一层壁面边界层，法向梯度在几个节点内变化，同一基需要更多模态才能跟上，POD 因此在 BoundaryNet 上落到 1.506 mK，而 FNO-5P 保持 0.999 mK。DeepONet 在两个子问题上都最弱（2.840 与 22.371 mK），因为它的分支与主干都是全连接，除主干坐标外没有空间归纳偏置，壁面层只能由全局基表示。卷积解码器介于两者之间（0.744 与 2.129 mK），因为卷积核是局部的，两侧壁面之间的耦合要逐层建立，而不是一步到位。谱路径承担两者的光滑部分，由位置特征供给的逐点路径承担截断谱与局部核都无法表示的部分。
 
 \begin{figure}[htbp]
   \centering
@@ -907,7 +950,7 @@ L=\frac{1}{N}\sum_{i=1}^{N}\left(\hat{y}_i-y_i\right)^2
 
 在训练过的三种状态上，端到端模型与分解相差不到一个数量级，0.67--2.06 mK 对 0.22--1.08 mK，且各自只用一个网络，而 SINN 用三个。在没见过的四种状态上，三者以同样的方式失效，误差接近三个数量级。全状态上 FNO-5P 为 1932 mK、卷积解码器 2063 mK、POD 基 1908 mK，而 SINN 为 1.434 mK，参照的是三者在训练中都没见过的 COMSOL 场。
 
-图~\ref{fig:ch4-unseen} 给出其中一个例子。样本取自验证集的 S+R1 状态，按 SINN 误差取中位数。上排为真值与四个模型的预测，下排为绝对误差（对数色标）。真值中的高温区被 SINN 复现，三个端到端模型的输出则是平滑的低幅值场，没有这个高温区，也没有两个单载荷叠加后的结构。端到端网络把没见过的这个当成了几个已见输出之间的内插，而SINN通过叠加方法可准确还原S+R1未见状态。
+图~\ref{fig:ch4-unseen} 给出其中一个例子。样本取自验证集的 S+R1 状态，按 SINN 误差取中位数。上排为真值与四个模型的预测，下排为绝对误差（对数色标）。真值中的高温区被 SINN 复现，三个端到端模型的输出则是平滑的低幅值场，没有这个高温区，也没有两个单载荷叠加后的结构。端到端网络把没见过的这个当成了几个已见输出之间的内插，而 SINN 通过叠加可准确还原 S+R1 这一未见状态。
 
 \begin{figure}[htbp]
   \centering
@@ -939,7 +982,7 @@ L=\frac{1}{N}\sum_{i=1}^{N}\left(\hat{y}_i-y_i\right)^2
 
 
 \subsection{推理效率}
-推理效率见表~\ref{tab:ch4-time}，网络时间为预热后 51 次运行的中位数，有限元为一次完整求解（含网格生成、稳态求解与结果插值），两者在同一台机器上测得。GPU 上单场推理 SINN 为 5.55 ms，端到端网络 1.82 ms，有限元 2119 ms，分别快 382 与 1164 倍。SINN三个子场对端到端一个场，每次前向的网络宽度、模态数与块结构相同。batch 256 摊薄了启动开销，每样本降到 2.75 与 0.92 ms。中央处理器（CPU，Central Processing Unit）上SINN对有限元的优势收窄到 10 与 31 倍（208 与 67.8 ms），因为此时快速傅里叶变换（FFT，Fast Fourier Transform）成为主导项，不再被并发内核掩盖。
+推理效率见表~\ref{tab:ch4-time}，网络时间为预热后 51 次运行的中位数，有限元为一次完整求解（含网格生成、稳态求解与结果插值），两者在同一台机器上测得。GPU 上单场推理 SINN 为 5.55 ms，端到端网络 1.82 ms，有限元 2119 ms，分别快 382 与 1164 倍。SINN 三个子场对端到端一个场，每次前向的网络宽度、模态数与块结构相同。batch 256 摊薄了启动开销，每样本降到 2.75 与 0.92 ms。中央处理器（CPU，Central Processing Unit）上，SINN 对有限元的优势收窄到 10 与 31 倍（208 与 67.8 ms），因为此时快速傅里叶变换（FFT，Fast Fourier Transform）成为主导项，不再被并发内核掩盖。
 
 \begin{table}[htbp]
   \centering
@@ -960,7 +1003,7 @@ L=\frac{1}{N}\sum_{i=1}^{N}\left(\hat{y}_i-y_i\right)^2
 
 载荷扫描时排序反转。同一算子配置下三个子场只算一次，任意载荷状态由相加得到，SINN 总共三次前向，而端到端网络每个状态都要评估一次。两者在约三个状态处持平。表~\ref{tab:ch4-loads} 的七种状态下，两者分别为 5.55 与 12.7 ms，七次有限元为 14.8 s。分解对有限元的加速比因此从 382 升到 2672，端到端网络则停在 1164。
 
-与表~\ref{tab:ch4-loads} 对照，这一取舍并不对称。分解的推理时间是端到端的三倍，误差优势接近三个数量级，七种状态平均 1.0 mK 对 690--920 mK。这一差距几乎全部来自三者都没训练过的那四种状态。
+与表~\ref{tab:ch4-loads} 对照，这一取舍并不对称。分解的推理时间是端到端的三倍，误差优势接近三个数量级，七种状态平均 1.0 mK 对 690--810 mK。这一差距几乎全部来自三者都没训练过的那四种状态。
 
 \section{讨论}
 \subsection{条件拆分与网络结构}
@@ -1089,5 +1132,4 @@ L=\frac{1}{N}\sum_{i=1}^{N}\left(\hat{y}_i-y_i\right)^2
   \includegraphics[width=0.85\textwidth]{figures/kon9lab-wechat.png}
 \end{center}
 
-\addtocontents{toc}{\protect\normalsize}
 \end{document}
